@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kas & Bendahara Blok A15 - Tahun 2027</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, addDoc, deleteDoc, onSnapshot
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const DEFAULT_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDngFXjVR4AdGBvMjhPtq9YcRKJt4a6eKA",
+      authDomain: "kas-blok-a15-2027.firebaseapp.com",
+      projectId: "kas-blok-a15-2027",
+      storageBucket: "kas-blok-a15-2027.firebasestorage.app",
+      messagingSenderId: "43186421548",
+      appId: "1:43186421548:web:2385d3842f0bd3a56a7689",
+      measurementId: "G-YR950L9WJ0"
+    };
+
+    const MONTHS = [
+      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+      "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ];
+
+    const DEFAULT_SETTINGS = {
+      pin: "2027",
+      tarifWarga: 75000,
+      setoranRT: 45000,
+      jimpitan: 110000,
+      komite: 15000,
+      saldoAwal2027: 3270500
+    };
+
+    function createDefaultHouses() {
+      return Array.from({ length: 15 }, (_, i) => {
+        const num = String(i + 1).padStart(2, "0");
+        return {
+          id: `A15-${num}`,
+          unit: `Blok A15-${num}`,
+          warga: `Warga Blok A15-${num}`,
+          status: "Belum Bayar" // "Lunas" | "Belum Bayar" | "Kosong"
+        };
+      });
+    }
+
+    const DEFAULT_TRANSACTIONS = [
+      {
+        id: "tx-awal-2027",
+        tanggal: "2027-01-01",
+        bulan: "Januari",
+        uraian: "Saldo Kas Akhir Tahun 2026 (Pindahan)",
+        kategori: "Saldo Awal",
+        masuk: 3270500,
+        keluar: 0
+      }
+    ];
+
+    let state = {
+      isBendahara: false,
+      activeTab: "ringkasan",
+      selectedMonth: "Januari",
+      filterKategori: "Semua",
+      searchQuery: "",
+      settings: { ...DEFAULT_SETTINGS },
+      houses: createDefaultHouses(),
+      transactions: [...DEFAULT_TRANSACTIONS],
+      cloudMode: false,
+      cloudStatus: "Menghubungkan..."
+    };
+
+    let db = null;
+    let unsubscribers = [];
+    let cashChart = null;
+
+    function loadLocalState() {
+      try {
+        const savedSettings = localStorage.getItem("blokA15_2027_settings");
+        const savedHouses = localStorage.getItem("blokA15_2027_houses");
+        const savedTx = localStorage.getItem("blokA15_2027_tx");
+        if (savedSettings) state.settings = { ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) };
+        if (savedHouses) state.houses = JSON.parse(savedHouses);
+        if (savedTx) state.transactions = JSON.parse(savedTx);
+      } catch (e) {
+        console.warn("Local load error:", e);
+      }
+    }
+
+    function saveLocalState() {
+      try {
+        localStorage.setItem("blokA15_2027_settings", JSON.stringify(state.settings));
+        localStorage.setItem("blokA15_2027_houses", JSON.stringify(state.houses));
+        localStorage.setItem("blokA15_2027_tx", JSON.stringify(state.transactions));
+      } catch (e) {
+        console.warn("Local save error:", e);
+      }
+    }
+
+    function getActiveConfig() {
+      const custom = localStorage.getItem("blokA15_2027_fbConfig");
+      if (custom) {
+        try {
+          const parsed = JSON.parse(custom);
+          if (parsed && parsed.apiKey && parsed.projectId) return parsed;
+        } catch (_) {}
+      }
+      return DEFAULT_FIREBASE_CONFIG;
+    }
+
+    function clearListeners() {
+      unsubscribers.forEach(fn => {
+        try { fn(); } catch (_) {}
+      });
+      unsubscribers = [];
+    }
+
+    async function initFirebase(cfg = getActiveConfig()) {
+      clearListeners();
+      try {
+        const app = initializeApp(cfg, "blokA15App_" + (cfg.projectId || "default"));
+        db = getFirestore(app);
+        state.cloudMode = true;
+        state.cloudStatus = `Firestore Aktif (${cfg.projectId})`;
+        updateStatusBadge();
+
+        const unsubSettings = onSnapshot(doc(db, "blokA15_2027", "settings"), (snap) => {
+          if (snap.exists()) {
+            state.settings = { ...DEFAULT_SETTINGS, ...snap.data() };
+            saveLocalState();
+            renderAll();
+          } else {
+            setDoc(doc(db, "blokA15_2027", "settings"), state.settings).catch(() => {});
+          }
+        }, (err) => {
+          state.cloudMode = false;
+          state.cloudStatus = "Mode Lokal (Cek Rules Firestore)";
+          updateStatusBadge();
+          console.warn("Firestore settings error:", err);
+        });
+
+        const unsubHouses = onSnapshot(collection(db, "blokA15_2027_houses"), (snap) => {
+          if (!snap.empty) {
+            const list = [];
+            snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+            list.sort((a, b) => a.unit.localeCompare(b.unit));
+            state.houses = list;
+            saveLocalState();
+            renderAll();
+          } else {
+            state.houses.forEach(h => {
+              setDoc(doc(db, "blokA15_2027_houses", h.id), h).catch(() => {});
+            });
+          }
+        }, () => {});
+
+        const unsubTx = onSnapshot(collection(db, "blokA15_2027_transactions"), (snap) => {
+          if (!snap.empty) {
+            const list = [];
+            snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+            list.sort((a, b) => {
+              if (a.kategori === "Saldo Awal") return -1;
+              if (b.kategori === "Saldo Awal") return 1;
+              return (a.tanggal || "").localeCompare(b.tanggal || "");
+            });
+            state.transactions = list;
+            saveLocalState();
+            renderAll();
+          } else {
+            state.transactions.forEach(t => {
+              setDoc(doc(db, "blokA15_2027_transactions", t.id), t).catch(() => {});
+            });
+          }
+        }, () => {});
+
+        unsubscribers.push(unsubSettings, unsubHouses, unsubTx);
+      } catch (err) {
+        state.cloudMode = false;
+        state.cloudStatus = "Mode Lokal";
+        updateStatusBadge();
+      }
+    }
+
+    function formatRp(num) {
+      const n = Number(num) || 0;
+      return "Rp " + n.toLocaleString("id-ID");
+    }
+
+    function updateStatusBadge() {
+      const badge = document.getElementById("cloudBadge");
+      const dot = document.getElementById("cloudDot");
+      if (!badge || !dot) return;
+      badge.textContent = state.cloudStatus;
+      if (state.cloudMode) {
+        badge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500 inline-block mr-1.5";
+      } else {
+        badge.className = "text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200";
+        dot.className = "w-2 h-2 rounded-full bg-amber-500 inline-block mr-1.5";
+      }
+    }
+
+    function computeSummary() {
+      let totalMasuk = 0;
+      let totalKeluar = 0;
+      let iuranWargaMasuk = 0;
+      let setoranRTMasuk = 0;
+      let jimpitanKeluar = 0;
+      let komiteKeluar = 0;
+
+      const byMonth = {};
+      MONTHS.forEach(m => {
+        byMonth[m] = { masuk: 0, keluar: 0 };
+      });
+
+      state.transactions.forEach(t => {
+        const masuk = Number(t.masuk) || 0;
+        const keluar = Number(t.keluar) || 0;
+        totalMasuk += masuk;
+        totalKeluar += keluar;
+        if (t.kategori === "Iuran Warga") iuranWargaMasuk += masuk;
+        if (t.kategori === "Setoran RT") setoranRTMasuk += keluar;
+        if (t.kategori === "Jimpitan") jimpitanKeluar += keluar;
+        if (t.kategori === "Komite") komiteKeluar += keluar;
+        if (byMonth[t.bulan]) {
+          byMonth[t.bulan].masuk += masuk;
+          byMonth[t.bulan].keluar += keluar;
+        }
+      });
+
+      const saldoAkhir = totalMasuk - totalKeluar;
+      const kkAktif = state.houses.filter(h => h.status !== "Kosong").length;
+      const kkLunas = state.houses.filter(h => h.status === "Lunas").length;
+      const estimasiTarikan = kkAktif * (Number(state.settings.tarifWarga) || 75000);
+      const estimasiSetoranRT = kkAktif * (Number(state.settings.setoranRT) || 45000);
+      const estimasiRutinLain = (Number(state.settings.jimpitan) || 110000) + (Number(state.settings.komite) || 15000);
+      const hakBersihBlok = estimasiTarikan - estimasiSetoranRT - estimasiRutinLain;
+
+      return {
+        totalMasuk,
+        totalKeluar,
+        saldoAkhir,
+        iuranWargaMasuk,
+        setoranRTMasuk,
+        jimpitanKeluar,
+        komiteKeluar,
+        byMonth,
+        kkAktif,
+        kkLunas,
+        estimasiTarikan,
+        estimasiSetoranRT,
+        estimasiRutinLain,
+        hakBersihBlok
+      };
+    }
+
+    function renderKPIs(sum) {
+      document.getElementById("kpiSaldo").textContent = formatRp(sum.saldoAkhir);
+      document.getElementById("kpiIuran").textContent = formatRp(sum.iuranWargaMasuk);
+      document.getElementById("kpiKeluar").textContent = formatRp(sum.totalKeluar);
+      document.getElementById("kpiHakBlok").textContent = formatRp(sum.hakBersihBlok);
+      document.getElementById("kpiKkInfo").textContent = `${sum.kkLunas} Lunas dari ${sum.kkAktif} KK Aktif`;
+    }
+
+    function renderChart(sum) {
+      const ctx = document.getElementById("cashChart");
+      if (!ctx) return;
+      const labels = MONTHS.map(m => m.slice(0, 3));
+      const masukData = MONTHS.map(m => sum.byMonth[m].masuk);
+      const keluarData = MONTHS.map(m => sum.byMonth[m].keluar);
+
+      if (cashChart) {
+        cashChart.data.labels = labels;
+        cashChart.data.datasets[0].data = masukData;
+        cashChart.data.datasets[1].data = keluarData;
+        cashChart.update();
+        return;
+      }
+
+      cashChart = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Penerimaan (Rp)",
+              data: masukData,
+              backgroundColor: "#16a34a",
+              borderRadius: 6
+            },
+            {
+              label: "Pengeluaran (Rp)",
+              data: keluarData,
+              backgroundColor: "#dc2626",
+              borderRadius: 6
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "top" } },
+          scales: {
+            y: {
+              beginAtZero: true,
+              ticks: {
+                callback: (v) => "Rp " + (v / 1000).toLocaleString("id-ID") + "rb"
+              }
+            }
+          }
+        }
+      });
+    }
+
+    function renderHouses() {
+      const grid = document.getElementById("housesGrid");
+      if (!grid) return;
+      const q = (state.searchQuery || "").toLowerCase().trim();
+      const filtered = state.houses.filter(h =>
+        h.unit.toLowerCase().includes(q) ||
+        (h.warga || "").toLowerCase().includes(q) ||
+        (h.status || "").toLowerCase().includes(q)
+      );
+
+      grid.innerHTML = filtered.map(h => {
+        const isLunas = h.status === "Lunas";
+        const isKosong = h.status === "Kosong";
+        const badgeClass = isLunas
+          ? "bg-emerald-100 text-emerald-800 border-emerald-200"
+          : isKosong
+          ? "bg-slate-200 text-slate-700 border-slate-300"
+          : "bg-rose-100 text-rose-800 border-rose-200";
+
+        return `
+          <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm flex flex-col justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="font-bold text-slate-800 text-base">${h.unit}</div>
+                <div class="text-xs text-slate-500 mt-0.5">${h.warga || "Kepala Keluarga"}</div>
+              </div>
+              <span class="text-xs font-semibold px-2.5 py-1 rounded-full border ${badgeClass}">${h.status}</span>
+            </div>
+            <div class="text-xs text-slate-600 bg-slate-50 rounded-lg p-2 flex justify-between">
+              <span>Tarif Warga:</span>
+              <span class="font-semibold">${isKosong ? "Rp 0 (Kosong)" : formatRp(state.settings.tarifWarga)}</span>
+            </div>
+            ${state.isBendahara ? `
+              <div class="grid grid-cols-3 gap-1.5 pt-1">
+                <button onclick="window.setHouseStatus('${h.id}','Lunas')" class="text-xs py-1.5 rounded-lg font-medium ${isLunas ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}">Lunas</button>
+                <button onclick="window.setHouseStatus('${h.id}','Belum Bayar')" class="text-xs py-1.5 rounded-lg font-medium ${h.status === 'Belum Bayar' ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700 hover:bg-rose-100'}">Belum</button>
+                <button onclick="window.setHouseStatus('${h.id}','Kosong')" class="text-xs py-1.5 rounded-lg font-medium ${isKosong ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">Kosong</button>
+              </div>
+            ` : `<div class="text-[11px] text-slate-400">Mode Warga (Baca Saja)</div>`}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function renderTransactions() {
+      const tbody = document.getElementById("txTableBody");
+      if (!tbody) return;
+      const q = (state.searchQuery || "").toLowerCase().trim();
+      const filtered = state.transactions.filter(t => {
+        const matchCat = state.filterKategori === "Semua" || t.kategori === state.filterKategori;
+        const matchQ = !q ||
+          (t.uraian || "").toLowerCase().includes(q) ||
+          (t.kategori || "").toLowerCase().includes(q) ||
+          (t.bulan || "").toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      let runningBalance = 0;
+      const mapBalance = {};
+      state.transactions.forEach(t => {
+        runningBalance += (Number(t.masuk) || 0) - (Number(t.keluar) || 0);
+        mapBalance[t.id] = runningBalance;
+      });
+
+      tbody.innerHTML = filtered.map((t, idx) => {
+        const masuk = Number(t.masuk) || 0;
+        const keluar = Number(t.keluar) || 0;
+        return `
+          <tr class="border-b border-slate-100 hover:bg-slate-50 text-sm">
+            <td class="py-2.5 px-3 text-slate-500">${idx + 1}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap">${t.tanggal || "-"}</td>
+            <td class="py-2.5 px-3 font-medium text-slate-800">${t.uraian}</td>
+            <td class="py-2.5 px-3"><span class="text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">${t.kategori}</span></td>
+            <td class="py-2.5 px-3 text-right font-semibold text-emerald-700">${masuk > 0 ? formatRp(masuk) : "-"}</td>
+            <td class="py-2.5 px-3 text-right font-semibold text-rose-700">${keluar > 0 ? formatRp(keluar) : "-"}</td>
+            <td class="py-2.5 px-3 text-right font-bold text-slate-800">${formatRp(mapBalance[t.id])}</td>
+            ${state.isBendahara ? `
+              <td class="py-2.5 px-3 text-center">
+                ${t.kategori !== "Saldo Awal"
+                  ? `<button onclick="window.deleteTx('${t.id}')" class="text-xs text-rose-600 hover:underline">Hapus</button>`
+                  : `<span class="text-xs text-slate-400">Awal</span>`}
+              </td>
+            ` : ""}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderAll() {
+      const sum = computeSummary();
+      renderKPIs(sum);
+      renderChart(sum);
+      renderHouses();
+      renderTransactions();
+      updateStatusBadge();
+
+      document.getElementById("bendaharaControls").classList.toggle("hidden", !state.isBendahara);
+      document.getElementById("aksiColHeader").classList.toggle("hidden", !state.isBendahara);
+      document.getElementById("btnModeLabel").textContent = state.isBendahara ? "Keluar Mode Bendahara" : "Mode Bendahara";
+
+      document.getElementById("estKkAktif").textContent = sum.kkAktif + " KK";
+      document.getElementById("estTarikan").textContent = formatRp(sum.estimasiTarikan);
+      document.getElementById("estSetoranRT").textContent = formatRp(sum.estimasiSetoranRT);
+      document.getElementById("estRutinLain").textContent = formatRp(sum.estimasiRutinLain);
+      document.getElementById("estHakBersih").textContent = formatRp(sum.hakBersihBlok);
+    }
+
+    window.switchTab = function(tabName) {
+      state.activeTab = tabName;
+      ["ringkasan", "iuran", "bukukas"].forEach(t => {
+        document.getElementById("panel-" + t).classList.toggle("hidden", t !== tabName);
+        const btn = document.getElementById("tab-" + t);
+        if (t === tabName) {
+          btn.className = "px-4 py-2 rounded-lg text-sm font-semibold bg-slate-900 text-white";
+        } else {
+          btn.className = "px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100";
+        }
+      });
+      if (tabName === "ringkasan") {
+        renderChart(computeSummary());
+      }
+    };
+
+    window.toggleBendaharaModal = function() {
+      if (state.isBendahara) {
+        state.isBendahara = false;
+        renderAll();
+        return;
+      }
+      document.getElementById("pinInput").value = "";
+      document.getElementById("pinModal").classList.remove("hidden");
+    };
+
+    window.closePinModal = function() {
+      document.getElementById("pinModal").classList.add("hidden");
+    };
+
+    window.submitPin = function(e) {
+      e.preventDefault();
+      const val = document.getElementById("pinInput").value.trim();
+      if (val === String(state.settings.pin || "2027")) {
+        state.isBendahara = true;
+        closePinModal();
+        renderAll();
+      } else {
+        alert("PIN Bendahara salah!");
+      }
+    };
+
+    window.setHouseStatus = async function(id, status) {
+      if (!state.isBendahara) return;
+      const idx = state.houses.findIndex(h => h.id === id);
+      if (idx === -1) return;
+      state.houses[idx].status = status;
+      saveLocalState();
+      renderAll();
+      if (state.cloudMode && db) {
+        await setDoc(doc(db, "blokA15_2027_houses", id), state.houses[idx]).catch(() => {});
+      }
+    };
+
+    window.addTransaction = async function(e) {
+      e.preventDefault();
+      if (!state.isBendahara) return;
+      const tanggal = document.getElementById("txTanggal").value;
+      const uraian = document.getElementById("txUraian").value.trim();
+      const kategori = document.getElementById("txKategori").value;
+      const jenis = document.getElementById("txJenis").value;
+      const nominal = Number(document.getElementById("txNominal").value) || 0;
+      if (!tanggal || !uraian || nominal <= 0) return;
+
+      const dObj = new Date(tanggal + "T00:00:00");
+      const bulan = MONTHS[dObj.getMonth()] || "Januari";
+      const newTx = {
+        id: "tx-" + Date.now(),
+        tanggal,
+        bulan,
+        uraian,
+        kategori,
+        masuk: jenis === "masuk" ? nominal : 0,
+        keluar: jenis === "keluar" ? nominal : 0
+      };
+
+      state.transactions.push(newTx);
+      saveLocalState();
+      renderAll();
+      e.target.reset();
+
+      if (state.cloudMode && db) {
+        await setDoc(doc(db, "blokA15_2027_transactions", newTx.id), newTx).catch(() => {});
+      }
+    };
+
+    window.deleteTx = async function(id) {
+      if (!state.isBendahara) return;
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      saveLocalState();
+      renderAll();
+      if (state.cloudMode && db) {
+        await deleteDoc(doc(db, "blokA15_2027_transactions", id)).catch(() => {});
+      }
+    };
+
+    window.postingIuranBulanan = async function() {
+      if (!state.isBendahara) return;
+      const bulan = document.getElementById("postingBulan").value;
+      const tanggal = document.getElementById("postingTanggal").value || "2027-01-05";
+      const sum = computeSummary();
+      if (sum.kkAktif <= 0) {
+        alert("Tidak ada KK aktif untuk diposting.");
+        return;
+      }
+
+      const items = [
+        {
+          id: `tx-iuran-${bulan}-${Date.now()}`,
+          tanggal,
+          bulan,
+          uraian: `Iuran Warga ${bulan} (${sum.kkAktif} KK x ${formatRp(state.settings.tarifWarga)})`,
+          kategori: "Iuran Warga",
+          masuk: sum.estimasiTarikan,
+          keluar: 0
+        },
+        {
+          id: `tx-rt-${bulan}-${Date.now() + 1}`,
+          tanggal,
+          bulan,
+          uraian: `Setoran Iuran RT ${bulan} (${sum.kkAktif} KK x ${formatRp(state.settings.setoranRT)})`,
+          kategori: "Setoran RT",
+          masuk: 0,
+          keluar: sum.estimasiSetoranRT
+        },
+        {
+          id: `tx-jimp-${bulan}-${Date.now() + 2}`,
+          tanggal,
+          bulan,
+          uraian: `Setoran Jimpitan ${bulan}`,
+          kategori: "Jimpitan",
+          masuk: 0,
+          keluar: Number(state.settings.jimpitan) || 110000
+        },
+        {
+          id: `tx-kom-${bulan}-${Date.now() + 3}`,
+          tanggal,
+          bulan,
+          uraian: `Setoran Komite ${bulan}`,
+          kategori: "Komite",
+          masuk: 0,
+          keluar: Number(state.settings.komite) || 15000
+        }
+      ];
+
+      state.transactions.push(...items);
+      saveLocalState();
+      renderAll();
+
+      if (state.cloudMode && db) {
+        for (const it of items) {
+          await setDoc(doc(db, "blokA15_2027_transactions", it.id), it).catch(() => {});
+        }
+      }
+      alert(`Posting rutin bulan ${bulan} berhasil ditambahkan ke Buku Kas!`);
+    };
+
+    window.saveTarifSettings = async function(e) {
+      e.preventDefault();
+      if (!state.isBendahara) return;
+      state.settings.tarifWarga = Number(document.getElementById("cfgTarif").value) || 75000;
+      state.settings.setoranRT = Number(document.getElementById("cfgRT").value) || 45000;
+      state.settings.jimpitan = Number(document.getElementById("cfgJimpitan").value) || 110000;
+      state.settings.komite = Number(document.getElementById("cfgKomite").value) || 15000;
+      saveLocalState();
+      renderAll();
+      if (state.cloudMode && db) {
+        await setDoc(doc(db, "blokA15_2027", "settings"), state.settings).catch(() => {});
+      }
+      alert("Pengaturan tarif & setoran rutin disimpan.");
+    };
+
+    window.openFirebaseModal = function() {
+      document.getElementById("fbConfigInput").value = JSON.stringify(getActiveConfig(), null, 2);
+      document.getElementById("fbModal").classList.remove("hidden");
+    };
+
+    window.closeFirebaseModal = function() {
+      document.getElementById("fbModal").classList.add("hidden");
+    };
+
+    window.saveFirebaseConfig = function(e) {
+      e.preventDefault();
+      const raw = document.getElementById("fbConfigInput").value.trim();
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed.apiKey || !parsed.projectId) {
+          alert("Konfigurasi harus memuat apiKey dan projectId.");
+          return;
+        }
+        localStorage.setItem("blokA15_2027_fbConfig", JSON.stringify(parsed));
+        closeFirebaseModal();
+        initFirebase(parsed);
+      } catch (err) {
+        alert("Format JSON tidak valid. Pastikan menggunakan tanda kutip ganda (\").");
+      }
+    };
+
+    window.exportCSV = function() {
+      const rows = [["No", "Tanggal", "Bulan", "Uraian", "Kategori", "Penerimaan", "Pengeluaran"]];
+      state.transactions.forEach((t, i) => {
+        rows.push([
+          i + 1,
+          t.tanggal || "",
+          t.bulan || "",
+          `"${(t.uraian || "").replace(/"/g, '""')}"`,
+          `"${(t.kategori || "").replace(/"/g, '""')}"`,
+          Number(t.masuk) || 0,
+          Number(t.keluar) || 0
+        ]);
+      });
+      const csvContent = "\uFEFF" + rows.map(r => r.join(";")).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "Kas_Blok_A15_2027.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    window.addEventListener("DOMContentLoaded", () => {
+      loadLocalState();
+      document.getElementById("cfgTarif").value = state.settings.tarifWarga;
+      document.getElementById("cfgRT").value = state.settings.setoranRT;
+      document.getElementById("cfgJimpitan").value = state.settings.jimpitan;
+      document.getElementById("cfgKomite").value = state.settings.komite;
+      document.getElementById("searchInput").addEventListener("input", (e) => {
+        state.searchQuery = e.target.value;
+        renderHouses();
+        renderTransactions();
+      });
+      document.getElementById("filterKategori").addEventListener("change", (e) => {
+        state.filterKategori = e.target.value;
+        renderTransactions();
+      });
+      renderAll();
+      initFirebase();
+    });
+  </script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-slate-900 text-white shadow">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-xl font-bold tracking-tight">KAS BLOK A15 • TAHUN 2027</h1>
+          <span id="cloudBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">
+            <span id="cloudDot" class="w-2 h-2 rounded-full bg-amber-500 inline-block mr-1.5"></span>Mode Lokal
+          </span>
+        </div>
+        <p class="text-xs text-slate-300 mt-0.5">Portal Transparansi & Pencatatan Bendahara Blok A15</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="exportCSV()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">
+          Export CSV / Excel
+        </button>
+        <button onclick="toggleBendaharaModal()" class="px-3 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white">
+          <span id="btnModeLabel">Mode Bendahara</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
+    <!-- KPI Cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs font-semibold text-slate-500 uppercase">Saldo Kas Saat Ini</div>
+        <div id="kpiSaldo" class="text-2xl font-bold text-slate-900 mt-1">Rp 0</div>
+        <div class="text-xs text-slate-400 mt-1">Saldo awal 2027: Rp 3.270.500</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs font-semibold text-emerald-700 uppercase">Iuran Warga Masuk</div>
+        <div id="kpiIuran" class="text-2xl font-bold text-emerald-700 mt-1">Rp 0</div>
+        <div id="kpiKkInfo" class="text-xs text-slate-500 mt-1">0 Lunas dari 0 KK Aktif</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs font-semibold text-rose-700 uppercase">Total Pengeluaran</div>
+        <div id="kpiKeluar" class="text-2xl font-bold text-rose-700 mt-1">Rp 0</div>
+        <div class="text-xs text-slate-400 mt-1">RT, Jimpitan, Komite & Kegiatan</div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
+        <div class="text-xs font-semibold text-blue-700 uppercase">Est. Hak Bersih / Bulan</div>
+        <div id="kpiHakBlok" class="text-2xl font-bold text-blue-700 mt-1">Rp 0</div>
+        <div class="text-xs text-slate-400 mt-1">Setelah RT, Jimpitan & Komite</div>
+      </div>
+    </section>
+
+    <!-- Bendahara Control Panel -->
+    <section id="bendaharaControls" class="hidden bg-blue-50 border border-blue-200 rounded-xl p-4 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold text-blue-900">Panel Kontrol Bendahara Blok A15</h2>
+        <button onclick="openFirebaseModal()" class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 text-white hover:bg-slate-900">
+          Pengaturan Firebase
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <!-- Form Transaksi -->
+        <form onsubmit="addTransaction(event)" class="bg-white rounded-lg p-3.5 border border-blue-100 space-y-2.5">
+          <div class="text-xs font-bold text-slate-700 uppercase">Tambah Transaksi Kas</div>
+          <input id="txTanggal" type="date" required value="2027-01-05" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+          <input id="txUraian" type="text" required placeholder="Uraian transaksi..." class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+          <div class="grid grid-cols-2 gap-2">
+            <select id="txJenis" class="border rounded-lg px-2.5 py-1.5 text-sm">
+              <option value="masuk">Penerimaan (+)</option>
+              <option value="keluar">Pengeluaran (-)</option>
+            </select>
+            <select id="txKategori" class="border rounded-lg px-2.5 py-1.5 text-sm">
+              <option value="Iuran Warga">Iuran Warga</option>
+              <option value="Setoran RT">Setoran RT</option>
+              <option value="Jimpitan">Jimpitan</option>
+              <option value="Komite">Komite</option>
+              <option value="Kegiatan & Konsumsi">Kegiatan & Konsumsi</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <input id="txNominal" type="number" min="1" required placeholder="Nominal (Rp)" class="w-full border rounded-lg px-2.5 py-1.5 text-sm" />
+          <button type="submit" class="w-full py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">
+            Simpan Transaksi
+          </button>
+        </form>
+
+        <!-- Posting Rutin Bulanan -->
+        <div class="bg-white rounded-lg p-3.5 border border-blue-100 space-y-2.5">
+          <div class="text-xs font-bold text-slate-700 uppercase">Posting Rutin Bulanan Otomatis</div>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="postingBulan" class="border rounded-lg px-2.5 py-1.5 text-sm">
+              <option>Januari</option><option>Februari</option><option>Maret</option><option>April</option>
+              <option>Mei</option><option>Juni</option><option>Juli</option><option>Agustus</option>
+              <option>September</option><option>Oktober</option><option>November</option><option>Desember</option>
+            </select>
+            <input id="postingTanggal" type="date" value="2027-01-05" class="border rounded-lg px-2.5 py-1.5 text-sm" />
+          </div>
+          <div class="text-xs bg-slate-50 rounded-lg p-2.5 space-y-1">
+            <div class="flex justify-between"><span>KK Aktif:</span><strong id="estKkAktif">0 KK</strong></div>
+            <div class="flex justify-between"><span>Tarikan Warga:</span><strong id="estTarikan">Rp 0</strong></div>
+            <div class="flex justify-between"><span>Setoran RT:</span><strong id="estSetoranRT">Rp 0</strong></div>
+            <div class="flex justify-between"><span>Jimpitan + Komite:</span><strong id="estRutinLain">Rp 0</strong></div>
+            <div class="flex justify-between text-blue-700 border-t pt-1"><span>Hak Bersih Blok A15:</span><strong id="estHakBersih">Rp 0</strong></div>
+          </div>
+          <button onclick="postingIuranBulanan()" class="w-full py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+            Posting ke Buku Kas
+          </button>
+        </div>
+
+        <!-- Pengaturan Tarif -->
+        <form onsubmit="saveTarifSettings(event)" class="bg-white rounded-lg p-3.5 border border-blue-100 space-y-2">
+          <div class="text-xs font-bold text-slate-700 uppercase">Parameter Tarif & Rutin (Rp)</div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <label class="space-y-1">
+              <span class="text-slate-600">Tarif Warga / KK</span>
+              <input id="cfgTarif" type="number" class="w-full border rounded-lg px-2 py-1 text-sm" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-600">Setoran RT / KK</span>
+              <input id="cfgRT" type="number" class="w-full border rounded-lg px-2 py-1 text-sm" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-600">Jimpitan / Bulan</span>
+              <input id="cfgJimpitan" type="number" class="w-full border rounded-lg px-2 py-1 text-sm" />
+            </label>
+            <label class="space-y-1">
+              <span class="text-slate-600">Komite / Bulan</span>
+              <input id="cfgKomite" type="number" class="w-full border rounded-lg px-2 py-1 text-sm" />
+            </label>
+          </div>
+          <button type="submit" class="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold">
+            Simpan Tarif
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs & Search -->
+    <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-slate-200">
+      <div class="flex items-center gap-1.5">
+        <button id="tab-ringkasan" onclick="switchTab('ringkasan')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-900 text-white">
+          Ringkasan & Grafik
+        </button>
+        <button id="tab-iuran" onclick="switchTab('iuran')" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">
+          Iuran 15 Rumah
+        </button>
+        <button id="tab-bukukas" onclick="switchTab('bukukas')" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-100">
+          Buku Kas
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <input id="searchInput" type="text" placeholder="Cari unit / uraian..." class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+      </div>
+    </div>
+
+    <!-- Tab 1: Ringkasan -->
+    <section id="panel-ringkasan" class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+      <h2 class="font-bold text-slate-800 mb-3">Grafik Penerimaan vs Pengeluaran Bulanan (2027)</h2>
+      <div class="h-72">
+        <canvas id="cashChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Tab 2: Iuran 15 Rumah -->
+    <section id="panel-iuran" class="hidden space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-slate-800">Status Iuran Warga Blok A15 (15 Unit)</h2>
+        <span class="text-xs text-slate-500">Status "Kosong" mengecualikan unit dari hitungan KK aktif</span>
+      </div>
+      <div id="housesGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+    </section>
+
+    <!-- Tab 3: Buku Kas -->
+    <section id="panel-bukukas" class="hidden bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-bold text-slate-800">Buku Kas Blok A15 Tahun 2027</h2>
+        <select id="filterKategori" class="border border-slate-300 rounded-lg px-3 py-1.5 text-sm">
+          <option value="Semua">Semua Kategori</option>
+          <option value="Saldo Awal">Saldo Awal</option>
+          <option value="Iuran Warga">Iuran Warga</option>
+          <option value="Setoran RT">Setoran RT</option>
+          <option value="Jimpitan">Jimpitan</option>
+          <option value="Komite">Komite</option>
+          <option value="Kegiatan & Konsumsi">Kegiatan & Konsumsi</option>
+          <option value="Lainnya">Lainnya</option>
+        </select>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 text-slate-700 text-xs uppercase border-b">
+              <th class="py-2.5 px-3">No</th>
+              <th class="py-2.5 px-3">Tanggal</th>
+              <th class="py-2.5 px-3">Uraian</th>
+              <th class="py-2.5 px-3">Kategori</th>
+              <th class="py-2.5 px-3 text-right">Penerimaan</th>
+              <th class="py-2.5 px-3 text-right">Pengeluaran</th>
+              <th class="py-2.5 px-3 text-right">Saldo</th>
+              <th id="aksiColHeader" class="py-2.5 px-3 text-center hidden">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="txTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- PIN Modal -->
+  <div id="pinModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <form onsubmit="submitPin(event)" class="bg-white rounded-xl max-w-sm w-full p-5 space-y-3 shadow-lg">
+      <h3 class="font-bold text-slate-800">Masuk Mode Bendahara</h3>
+      <p class="text-xs text-slate-500">Masukkan PIN Bendahara Blok A15 (default: <code>2027</code>).</p>
+      <input id="pinInput" type="password" required placeholder="Masukkan PIN" class="w-full border rounded-lg px-3 py-2 text-sm" />
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closePinModal()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-100">Batal</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white">Masuk</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Firebase Config Modal -->
+  <div id="fbModal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <form onsubmit="saveFirebaseConfig(event)" class="bg-white rounded-xl max-w-lg w-full p-5 space-y-3 shadow-lg">
+      <h3 class="font-bold text-slate-800">Konfigurasi Firebase Firestore</h3>
+      <p class="text-xs text-slate-500">Sudah terisi konfigurasi project <code>kas-blok-a15-2027</code>. Ubah hanya jika ingin mengganti project.</p>
+      <textarea id="fbConfigInput" rows="8" class="w-full border rounded-lg p-2.5 text-xs font-mono"></textarea>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="closeFirebaseModal()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-100">Tutup</button>
+        <button type="submit" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">Simpan & Hubungkan</button>
+      </div>
+    </form>
+  </div>
+</body>
+</html>
