@@ -41,6 +41,7 @@
       { code: "12", name: "Desember", short: "Des" }
     ];
 
+    const STATUS_OPTIONS = ["Lunas", "Belum Bayar", "Kosong", "Dispensasi"];
     const DEFAULT_PIN = "2027";
 
     const DEFAULT_SETTINGS = {
@@ -51,16 +52,39 @@
       komite: 15000
     };
 
+    // Daftar unit A15-01 s/d A15-18 (A15-13 tidak ada)
     function createDefaultHouses() {
-      return Array.from({ length: 15 }, (_, i) => {
-        const num = String(i + 1).padStart(2, "0");
-        return {
+      const units = [];
+      for (let i = 1; i <= 18; i++) {
+        if (i === 13) continue;
+        const num = String(i).padStart(2, "0");
+        units.push({
           id: `A15-${num}`,
           unit: `Blok A15-${num}`,
           warga: `Warga Blok A15-${num}`,
           status: "Belum Bayar"
-        };
-      });
+        });
+      }
+      return units;
+    }
+
+    function normalizeHousesList(rawHouses) {
+      const defaults = createDefaultHouses();
+      const mapById = new Map();
+      if (Array.isArray(rawHouses)) {
+        rawHouses.forEach(h => {
+          if (h && h.id && h.id !== "A15-13") {
+            const st = STATUS_OPTIONS.includes(h.status) ? h.status : "Belum Bayar";
+            mapById.set(h.id, {
+              id: h.id,
+              unit: h.unit || `Blok ${h.id}`,
+              warga: h.warga || `Warga ${h.id}`,
+              status: st
+            });
+          }
+        });
+      }
+      return defaults.map(def => mapById.get(def.id) || def);
     }
 
     function buildDefault2027Transactions() {
@@ -179,6 +203,12 @@
       return "Rp " + Number(num || 0).toLocaleString("id-ID");
     }
 
+    function formatSignedRupiah(num) {
+      const val = Number(num || 0);
+      if (val < 0) return "-" + formatRupiah(Math.abs(val));
+      return formatRupiah(val);
+    }
+
     function formatTanggalID(iso) {
       if (!iso) return "-";
       const [y, m, d] = iso.split("-");
@@ -199,15 +229,13 @@
       if (!Array.isArray(state.years[yr].transactions) || state.years[yr].transactions.length === 0) {
         state.years[yr].transactions = yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions();
       }
-      if (!Array.isArray(state.years[yr].houses) || state.years[yr].houses.length === 0) {
-        state.years[yr].houses = createDefaultHouses();
-      }
+      state.years[yr].houses = normalizeHousesList(state.years[yr].houses);
       return state.years[yr];
     }
 
     function loadLocalState() {
       try {
-        const raw = localStorage.getItem("blokA15_multi_year_v1");
+        const raw = localStorage.getItem("blokA15_multi_year_v2");
         if (!raw) return;
         const parsed = JSON.parse(raw);
         if (parsed.settings) {
@@ -221,9 +249,7 @@
                 transactions: Array.isArray(parsed.years[yr].transactions) && parsed.years[yr].transactions.length > 0
                   ? parsed.years[yr].transactions
                   : (yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions()),
-                houses: Array.isArray(parsed.years[yr].houses) && parsed.years[yr].houses.length > 0
-                  ? parsed.years[yr].houses
-                  : createDefaultHouses()
+                houses: normalizeHousesList(parsed.years[yr].houses)
               };
             }
           });
@@ -235,7 +261,7 @@
 
     function saveLocalState() {
       try {
-        localStorage.setItem("blokA15_multi_year_v1", JSON.stringify({
+        localStorage.setItem("blokA15_multi_year_v2", JSON.stringify({
           settings: state.settings,
           years: state.years
         }));
@@ -291,9 +317,7 @@
                   transactions: Array.isArray(d.years[yr].transactions) && d.years[yr].transactions.length > 0
                     ? d.years[yr].transactions
                     : (yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions()),
-                  houses: Array.isArray(d.years[yr].houses) && d.years[yr].houses.length > 0
-                    ? d.years[yr].houses
-                    : createDefaultHouses()
+                  houses: normalizeHousesList(d.years[yr].houses)
                 };
               }
             });
@@ -328,9 +352,7 @@
                   transactions: Array.isArray(d.years[yr].transactions) && d.years[yr].transactions.length > 0
                     ? d.years[yr].transactions
                     : (yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions()),
-                  houses: Array.isArray(d.years[yr].houses) && d.years[yr].houses.length > 0
-                    ? d.years[yr].houses
-                    : createDefaultHouses()
+                  houses: normalizeHousesList(d.years[yr].houses)
                 };
               }
             });
@@ -377,6 +399,35 @@
       });
     }
 
+    function getHouseMetrics(houses) {
+      const s = state.settings;
+      const totalUnits = houses.length;
+      const lunasCount = houses.filter(h => h.status === "Lunas").length;
+      const belumCount = houses.filter(h => h.status === "Belum Bayar").length;
+      const kosongCount = houses.filter(h => h.status === "Kosong").length;
+      const dispensasiCount = houses.filter(h => h.status === "Dispensasi").length;
+
+      // KK Aktif: unit terisi yang bukan Kosong dan bukan Dispensasi
+      const kkAktif = Math.max(0, lunasCount + belumCount);
+      const potensiIuran = kkAktif * Number(s.tarifWarga || 0);
+      const iuranTerkumpul = lunasCount * Number(s.tarifWarga || 0);
+      const potonganRutin = (kkAktif * Number(s.tarifRT || 0)) + Number(s.jimpitan || 0) + Number(s.komite || 0);
+      const estimasiKasBersih = potensiIuran - potonganRutin;
+
+      return {
+        totalUnits,
+        lunasCount,
+        belumCount,
+        kosongCount,
+        dispensasiCount,
+        kkAktif,
+        potensiIuran,
+        iuranTerkumpul,
+        potonganRutin,
+        estimasiKasBersih
+      };
+    }
+
     function renderBadge() {
       const badge = document.getElementById("cloudBadge");
       if (!badge) return;
@@ -393,17 +444,12 @@
     function renderStats() {
       const yd = getCurrentYearData();
       const txs = getSortedTransactionsWithBalance();
-      const s = state.settings;
+      const hm = getHouseMetrics(yd.houses);
 
       const saldoAwal = txs.filter(t => t.category === "Saldo Awal").reduce((a, b) => a + b.income, 0);
       const pemasukanBerjalan = txs.filter(t => t.category !== "Saldo Awal").reduce((a, b) => a + b.income, 0);
       const totalKeluar = txs.reduce((a, b) => a + b.expense, 0);
       const saldoAkhir = txs.length > 0 ? txs[txs.length - 1].balance : 0;
-
-      const lunasCount = yd.houses.filter(h => h.status === "Lunas").length;
-      const kosongCount = yd.houses.filter(h => h.status === "Kosong").length;
-      const aktifCount = Math.max(0, yd.houses.length - kosongCount);
-      const hakBersihEst = (lunasCount * s.tarifWarga) - ((aktifCount * s.tarifRT) + s.jimpitan + s.komite);
 
       document.getElementById("saldoAwalVal").textContent = formatRupiah(saldoAwal);
       document.getElementById("saldoAwalSub").textContent = state.activeYear === "2026" ? "Kas awal tahun 2025" : "Pindahan saldo akhir 2026";
@@ -415,9 +461,11 @@
       document.getElementById("pengeluaranSub").textContent = `RT, Jimpitan, Komite & Kegiatan ${state.activeYear}`;
 
       document.getElementById("saldoAkhirVal").textContent = formatRupiah(saldoAkhir);
-      document.getElementById("saldoAkhirSub").textContent = `${lunasCount} Lunas dari ${aktifCount} KK Aktif`;
+      document.getElementById("saldoAkhirSub").textContent = `${hm.lunasCount} Lunas • ${hm.kkAktif} KK Aktif`;
 
-      document.getElementById("hakBersihVal").textContent = (hakBersihEst >= 0 ? "" : "-") + formatRupiah(Math.abs(hakBersihEst));
+      document.getElementById("kkAktifInfo").textContent =
+        `${hm.kkAktif} KK Aktif (${hm.kosongCount} Kosong, ${hm.dispensasiCount} Dispensasi)`;
+      document.getElementById("estimasiKasBersihVal").textContent = formatSignedRupiah(hm.estimasiKasBersih);
     }
 
     function renderChart() {
@@ -452,29 +500,46 @@
 
     function renderHouses() {
       const yd = getCurrentYearData();
+      const hm = getHouseMetrics(yd.houses);
+      const summaryEl = document.getElementById("iuranSummaryBar");
+      if (summaryEl) {
+        summaryEl.textContent =
+          `KK Aktif: ${hm.kkAktif} | Lunas: ${hm.lunasCount} | Belum Bayar: ${hm.belumCount} | Kosong: ${hm.kosongCount} | Dispensasi: ${hm.dispensasiCount}`;
+      }
+
       const container = document.getElementById("housesList");
       if (!container) return;
       container.innerHTML = yd.houses.map((h, idx) => {
-        const isLunas = h.status === "Lunas";
-        const isKosong = h.status === "Kosong";
-        const badgeClass = isLunas
-          ? "bg-emerald-600 text-white"
-          : isKosong
-            ? "bg-slate-200 text-slate-700"
-            : "bg-amber-100 text-amber-800";
+        const st = h.status || "Belum Bayar";
+        let badgeClass = "bg-amber-100 text-amber-800";
+        let cardClass = "bg-white border-slate-200";
+        if (st === "Lunas") {
+          badgeClass = "bg-emerald-600 text-white";
+          cardClass = "bg-emerald-50/60 border-emerald-200";
+        } else if (st === "Kosong") {
+          badgeClass = "bg-slate-200 text-slate-700";
+          cardClass = "bg-slate-50 border-slate-200";
+        } else if (st === "Dispensasi") {
+          badgeClass = "bg-indigo-100 text-indigo-800";
+          cardClass = "bg-indigo-50/40 border-indigo-200";
+        }
+
+        const optionsHtml = STATUS_OPTIONS.map(opt =>
+          `<option value="${opt}" ${st === opt ? "selected" : ""}>${opt}</option>`
+        ).join("");
 
         return `
-          <div class="flex items-center justify-between p-3 rounded-xl border ${isLunas ? "bg-emerald-50 border-emerald-200" : "bg-white border-slate-200"}">
+          <div class="flex items-center justify-between gap-2 p-3 rounded-xl border ${cardClass}">
             <div>
               <div class="font-bold text-slate-800 text-sm">${h.unit}</div>
               <div class="text-xs text-slate-500">${h.warga}</div>
             </div>
             <div class="flex items-center gap-2">
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${badgeClass}">${h.status}</span>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${badgeClass}">${st}</span>
               ${state.isBendahara ? `
-                <button onclick="cycleHouseStatus(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white active:scale-95">
-                  Ubah
-                </button>` : ""}
+                <select onchange="setHouseStatus(${idx}, this.value)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-800 cursor-pointer">
+                  ${optionsHtml}
+                </select>` : ""}
             </div>
           </div>
         `;
@@ -647,12 +712,12 @@
       alert("PIN Bendahara berhasil diperbarui.");
     };
 
-    window.cycleHouseStatus = function(idx) {
+    window.setHouseStatus = function(idx, nextStatus) {
       if (!state.isBendahara) return;
+      if (!STATUS_OPTIONS.includes(nextStatus)) return;
       const yd = getCurrentYearData();
-      const order = ["Belum Bayar", "Lunas", "Kosong"];
-      const cur = yd.houses[idx].status || "Belum Bayar";
-      yd.houses[idx].status = order[(order.indexOf(cur) + 1) % order.length];
+      if (!yd.houses[idx]) return;
+      yd.houses[idx].status = nextStatus;
       persistAll();
     };
 
@@ -775,13 +840,16 @@
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
         <div class="text-[11px] font-semibold uppercase text-slate-500">Saldo Akhir Kas</div>
         <div id="saldoAkhirVal" class="text-xl font-extrabold text-blue-700 mt-1">Rp 3.270.500</div>
-        <div id="saldoAkhirSub" class="text-xs text-slate-400 mt-0.5">0 Lunas dari 15 KK Aktif</div>
+        <div id="saldoAkhirSub" class="text-xs text-slate-400 mt-0.5">0 Lunas • 0 KK Aktif</div>
       </div>
     </section>
 
-    <div class="bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between text-xs">
-      <span class="text-slate-600 font-medium">Estimasi Hak Bersih Bulanan (15 KK)</span>
-      <span id="hakBersihVal" class="font-extrabold text-emerald-700 text-sm">Rp 0</span>
+    <div class="bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs">
+      <div>
+        <span class="text-slate-700 font-bold">Estimasi Kas Bersih / Bulan</span>
+        <span id="kkAktifInfo" class="text-slate-500 ml-1.5">• 0 KK Aktif</span>
+      </div>
+      <span id="estimasiKasBersihVal" class="font-extrabold text-emerald-700 text-sm">Rp 0</span>
     </div>
 
     <section id="bendaharaPanel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-2xl space-y-4">
@@ -826,7 +894,7 @@
         Ringkasan &amp; Grafik
       </button>
       <button id="btnTabIuran" onclick="switchTab('iuran')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
-        Iuran 15 Rumah
+        Daftar Unit A15
       </button>
       <button id="btnTabBuku" onclick="switchTab('buku')" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
         Buku Kas
@@ -840,8 +908,11 @@
       </div>
     </section>
 
-    <section id="tabIuran" class="hidden bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-2.5">
-      <h2 class="text-sm font-bold text-slate-800">Status Iuran 15 Rumah Blok A15</h2>
+    <section id="tabIuran" class="hidden bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+      <div class="flex flex-col gap-1">
+        <h2 class="text-sm font-bold text-slate-800">Status Unit Blok A15-01 s/d A15-18 (Tanpa A15-13)</h2>
+        <p id="iuranSummaryBar" class="text-xs text-slate-500">Memuat status unit...</p>
+      </div>
       <div id="housesList" class="space-y-2"></div>
     </section>
 
