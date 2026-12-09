@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kas & Bendahara Blok A15 - Tahun 2027</title>
+  <title>Kas & Bendahara Blok A15</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script type="module">
@@ -16,7 +16,7 @@
       onSnapshot
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-    const DEFAULT_FIREBASE_CONFIG = {
+    const FIREBASE_CONFIG = {
       apiKey: "AIzaSyDngPXjVR4A408vNQh9tq9Yk",
       authDomain: "kas-blok-a15-2027.firebaseapp.com",
       projectId: "kas-blok-a15-2027",
@@ -27,17 +27,28 @@
     };
 
     const MONTHS = [
-      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-      "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+      { code: "01", name: "Januari", short: "Jan" },
+      { code: "02", name: "Februari", short: "Feb" },
+      { code: "03", name: "Maret", short: "Mar" },
+      { code: "04", name: "April", short: "Apr" },
+      { code: "05", name: "Mei", short: "Mei" },
+      { code: "06", name: "Juni", short: "Jun" },
+      { code: "07", name: "Juli", short: "Jul" },
+      { code: "08", name: "Agustus", short: "Agu" },
+      { code: "09", name: "September", short: "Sep" },
+      { code: "10", name: "Oktober", short: "Okt" },
+      { code: "11", name: "November", short: "Nov" },
+      { code: "12", name: "Desember", short: "Des" }
     ];
 
+    const DEFAULT_PIN = "2027";
+
     const DEFAULT_SETTINGS = {
-      pin: "2027",
+      pin: DEFAULT_PIN,
       tarifWarga: 75000,
-      setoranRT: 45000,
+      tarifRT: 45000,
       jimpitan: 110000,
-      komite: 15000,
-      saldoAwal2027: 3270500
+      komite: 15000
     };
 
     function createDefaultHouses() {
@@ -52,29 +63,109 @@
       });
     }
 
-    const DEFAULT_TRANSACTIONS = [
-      {
-        id: "tx-awal-2027",
-        tanggal: "2027-01-01",
-        bulan: "Januari",
-        uraian: "Saldo Kas Akhir Tahun 2026 (Pindahan)",
-        kategori: "Saldo Awal",
-        masuk: 3270500,
-        keluar: 0
-      }
-    ];
+    function buildDefault2027Transactions() {
+      return [
+        {
+          id: "tx-2027-01",
+          date: "2027-01-01",
+          desc: "Saldo Awal Kas Blok A15 (Pindahan Akhir Tahun 2026)",
+          category: "Saldo Awal",
+          income: 3270500,
+          expense: 0
+        }
+      ];
+    }
+
+    function buildArchive2026Transactions() {
+      const rows = [
+        ["2026-01-01", "Uang kas tahun 2025", "Saldo Awal", 2295500, 0],
+        ["2026-01-25", "Iuran warga Januari", "Iuran Warga", 980000, 0],
+        ["2026-01-25", "Iuran RT Januari", "Setoran RT", 0, 630000],
+        ["2026-01-25", "Jimpitan Januari", "Jimpitan", 0, 110000],
+        ["2026-02-01", "Iuran warga Februari", "Iuran Warga", 980000, 0],
+        ["2026-02-01", "Iuran RT Februari", "Setoran RT", 0, 630000],
+        ["2026-02-01", "Jimpitan Februari", "Jimpitan", 0, 110000],
+        ["2026-03-01", "Iuran warga Maret", "Iuran Warga", 980000, 0],
+        ["2026-03-01", "Iuran RT Maret", "Setoran RT", 0, 630000],
+        ["2026-03-01", "Jimpitan Maret", "Jimpitan", 0, 110000],
+        ["2026-03-01", "Bukber", "Kegiatan & Konsumsi", 0, 500000],
+        ["2026-04-01", "Iuran warga April", "Iuran Warga", 980000, 0],
+        ["2026-04-01", "Iuran RT April", "Setoran RT", 0, 630000],
+        ["2026-04-01", "Jimpitan April", "Jimpitan", 0, 110000],
+        ["2026-05-01", "Iuran warga Mei", "Iuran Warga", 1050000, 0],
+        ["2026-05-01", "Iuran RT Mei", "Setoran RT", 0, 675000],
+        ["2026-05-01", "Jimpitan Mei", "Jimpitan", 0, 110000],
+        ["2026-05-01", "Komite bulan Mei", "Komite", 0, 15000],
+        ["2026-05-09", "Konsumsi rapat warga A15", "Kegiatan & Konsumsi", 0, 200000],
+        ["2026-05-27", "Acara makan-makan & nyate gang A15 & D7", "Kegiatan & Konsumsi", 0, 150000],
+        ["2026-06-05", "Iuran warga Juni", "Iuran Warga", 1125000, 0],
+        ["2026-06-07", "Iuran RT Juni", "Setoran RT", 0, 675000],
+        ["2026-06-07", "Jimpitan Juni", "Jimpitan", 0, 110000],
+        ["2026-06-07", "Komite bulan Juni", "Komite", 0, 15000],
+        ["2026-06-15", "Pengajian RT 007", "Kegiatan & Konsumsi", 0, 600000],
+        ["2026-07-05", "Iuran warga Juli", "Iuran Warga", 1125000, 0],
+        ["2026-07-06", "Iuran RT Juli", "Setoran RT", 0, 675000],
+        ["2026-07-06", "Jimpitan Juli", "Jimpitan", 0, 110000],
+        ["2026-07-06", "Komite bulan Juli", "Komite", 0, 15000],
+        ["2026-07-24", "Konsumsi kerja bakti", "Kegiatan & Konsumsi", 0, 150000],
+        ["2026-08-02", "Konsumsi lomba Agustusan RT", "Kegiatan & Konsumsi", 0, 100000],
+        ["2026-08-03", "Beli umbul-umbul agustusan", "Kegiatan & Konsumsi", 0, 150000],
+        ["2026-08-05", "Iuran warga Agustus", "Iuran Warga", 1050000, 0],
+        ["2026-08-10", "Iuran RT Agustus", "Setoran RT", 0, 630000],
+        ["2026-08-10", "Komite bulan Agustus", "Komite", 0, 15000],
+        ["2026-08-10", "Jimpitan Agustus", "Jimpitan", 0, 110000],
+        ["2026-08-13", "Konsumsi ibu-ibu lomba (korlap)", "Kegiatan & Konsumsi", 0, 100000],
+        ["2026-08-13", "Konsumsi bapak-bapak lomba (korlap)", "Kegiatan & Konsumsi", 0, 200000],
+        ["2026-08-16", "Pembelian cat, tiner + alat-alat lomba Agustusan", "Kegiatan & Konsumsi", 0, 200000],
+        ["2026-08-17", "Konsumsi lomba anak-anak voli", "Kegiatan & Konsumsi", 0, 100000],
+        ["2026-09-05", "Iuran warga September", "Iuran Warga", 1125000, 0],
+        ["2026-09-06", "Iuran RT September", "Setoran RT", 0, 675000],
+        ["2026-09-06", "Komite bulan September", "Komite", 0, 15000],
+        ["2026-09-06", "Jimpitan September", "Jimpitan", 0, 110000],
+        ["2026-10-05", "Iuran warga Oktober", "Iuran Warga", 1125000, 0],
+        ["2026-10-10", "Iuran RT Oktober", "Setoran RT", 0, 675000],
+        ["2026-10-10", "Komite bulan Oktober", "Komite", 0, 15000],
+        ["2026-10-10", "Jimpitan Oktober", "Jimpitan", 0, 110000],
+        ["2026-11-05", "Iuran warga November", "Iuran Warga", 1125000, 0],
+        ["2026-11-05", "Iuran RT November", "Setoran RT", 0, 675000],
+        ["2026-11-05", "Komite bulan November", "Komite", 0, 15000],
+        ["2026-11-05", "Jimpitan November", "Jimpitan", 0, 110000],
+        ["2026-12-07", "Iuran warga Desember", "Iuran Warga", 1050000, 0],
+        ["2026-12-07", "Iuran RT Desember", "Setoran RT", 0, 630000],
+        ["2026-12-07", "Jimpitan Desember", "Jimpitan", 0, 110000],
+        ["2026-12-07", "Komite bulan Desember", "Komite", 0, 15000]
+      ];
+      return rows.map((r, idx) => ({
+        id: `arsip-2026-${String(idx + 1).padStart(2, "0")}`,
+        date: r[0],
+        desc: r[1],
+        category: r[2],
+        income: r[3],
+        expense: r[4]
+      }));
+    }
+
+    function createYearBundle(year) {
+      return {
+        transactions: Number(year) === 2026 ? buildArchive2026Transactions() : buildDefault2027Transactions(),
+        houses: createDefaultHouses()
+      };
+    }
 
     let state = {
+      activeYear: "2027",
       isBendahara: false,
       activeTab: "ringkasan",
-      selectedMonth: "Januari",
-      filterKategori: "Semua",
+      filterBulan: "ALL",
+      filterKategori: "ALL",
       searchQuery: "",
       settings: { ...DEFAULT_SETTINGS },
-      houses: createDefaultHouses(),
-      transactions: [...DEFAULT_TRANSACTIONS],
-      cloudMode: false,
-      cloudStatus: "Mode Lokal (Siap)"
+      years: {
+        "2026": createYearBundle("2026"),
+        "2027": createYearBundle("2027")
+      },
+      cloudReady: false,
+      cloudStatus: "Menghubungkan..."
     };
 
     let db = null;
@@ -82,53 +173,91 @@
     let cashChart = null;
     let isApplyingRemote = false;
 
-    const DOC_PATH = ["kasBlokA15", "data2027"];
+    const DOC_PATH = ["kasBlokA15", "dataMultiTahun"];
 
     function formatRupiah(num) {
       return "Rp " + Number(num || 0).toLocaleString("id-ID");
     }
 
+    function formatTanggalID(iso) {
+      if (!iso) return "-";
+      const [y, m, d] = iso.split("-");
+      const found = MONTHS.find(item => item.code === m);
+      return `${d || "01"}-${found ? found.short : m}-${y || ""}`;
+    }
+
+    function getMonthName(code) {
+      const found = MONTHS.find(item => item.code === code);
+      return found ? found.name : code;
+    }
+
+    function getCurrentYearData() {
+      const yr = state.activeYear;
+      if (!state.years[yr]) {
+        state.years[yr] = createYearBundle(yr);
+      }
+      if (!Array.isArray(state.years[yr].transactions) || state.years[yr].transactions.length === 0) {
+        state.years[yr].transactions = yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions();
+      }
+      if (!Array.isArray(state.years[yr].houses) || state.years[yr].houses.length === 0) {
+        state.years[yr].houses = createDefaultHouses();
+      }
+      return state.years[yr];
+    }
+
     function loadLocalState() {
       try {
-        const saved = localStorage.getItem("blokA15_2027_bundle");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed.settings) state.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
-          if (Array.isArray(parsed.houses) && parsed.houses.length > 0) state.houses = parsed.houses;
-          if (Array.isArray(parsed.transactions) && parsed.transactions.length > 0) state.transactions = parsed.transactions;
+        const raw = localStorage.getItem("blokA15_multi_year_v1");
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.settings) {
+          state.settings = { ...DEFAULT_SETTINGS, ...parsed.settings };
+          if (!state.settings.pin) state.settings.pin = DEFAULT_PIN;
+        }
+        if (parsed.years && typeof parsed.years === "object") {
+          ["2026", "2027"].forEach(yr => {
+            if (parsed.years[yr]) {
+              state.years[yr] = {
+                transactions: Array.isArray(parsed.years[yr].transactions) && parsed.years[yr].transactions.length > 0
+                  ? parsed.years[yr].transactions
+                  : (yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions()),
+                houses: Array.isArray(parsed.years[yr].houses) && parsed.years[yr].houses.length > 0
+                  ? parsed.years[yr].houses
+                  : createDefaultHouses()
+              };
+            }
+          });
         }
       } catch (e) {
-        console.warn("Gagal memuat localStorage:", e);
+        console.warn("Gagal baca localStorage:", e);
       }
     }
 
     function saveLocalState() {
       try {
-        localStorage.setItem("blokA15_2027_bundle", JSON.stringify({
+        localStorage.setItem("blokA15_multi_year_v1", JSON.stringify({
           settings: state.settings,
-          houses: state.houses,
-          transactions: state.transactions
+          years: state.years
         }));
       } catch (e) {
-        console.warn("Gagal menyimpan localStorage:", e);
+        console.warn("Gagal simpan localStorage:", e);
       }
     }
 
     async function pushToFirestore() {
-      if (!db || !state.cloudMode || isApplyingRemote) return;
+      if (!db || !state.cloudReady || isApplyingRemote) return;
       try {
         const ref = doc(db, DOC_PATH[0], DOC_PATH[1]);
         await setDoc(ref, {
           settings: state.settings,
-          houses: state.houses,
-          transactions: state.transactions,
+          years: state.years,
           updatedAt: new Date().toISOString()
         }, { merge: true });
         state.cloudStatus = "Firestore Aktif";
         renderBadge();
       } catch (err) {
-        console.error("Gagal tulis Firestore:", err);
-        state.cloudStatus = "Firestore Terkunci (Simpan Lokal)";
+        console.error("Gagal simpan ke Firestore:", err);
+        state.cloudStatus = "Mode Lokal (Simpan Lokal)";
         renderBadge();
       }
     }
@@ -143,7 +272,7 @@
       state.cloudStatus = "Menghubungkan...";
       renderBadge();
       try {
-        const app = initializeApp(DEFAULT_FIREBASE_CONFIG);
+        const app = initializeApp(FIREBASE_CONFIG);
         db = getFirestore(app);
         const ref = doc(db, DOC_PATH[0], DOC_PATH[1]);
 
@@ -151,21 +280,35 @@
         if (snap.exists()) {
           const d = snap.data();
           isApplyingRemote = true;
-          if (d.settings) state.settings = { ...DEFAULT_SETTINGS, ...d.settings };
-          if (Array.isArray(d.houses) && d.houses.length > 0) state.houses = d.houses;
-          if (Array.isArray(d.transactions) && d.transactions.length > 0) state.transactions = d.transactions;
+          if (d.settings) {
+            state.settings = { ...DEFAULT_SETTINGS, ...d.settings };
+            if (!state.settings.pin) state.settings.pin = DEFAULT_PIN;
+          }
+          if (d.years && typeof d.years === "object") {
+            ["2026", "2027"].forEach(yr => {
+              if (d.years[yr]) {
+                state.years[yr] = {
+                  transactions: Array.isArray(d.years[yr].transactions) && d.years[yr].transactions.length > 0
+                    ? d.years[yr].transactions
+                    : (yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions()),
+                  houses: Array.isArray(d.years[yr].houses) && d.years[yr].houses.length > 0
+                    ? d.years[yr].houses
+                    : createDefaultHouses()
+                };
+              }
+            });
+          }
           saveLocalState();
           isApplyingRemote = false;
         } else {
           await setDoc(ref, {
             settings: state.settings,
-            houses: state.houses,
-            transactions: state.transactions,
+            years: state.years,
             createdAt: new Date().toISOString()
           });
         }
 
-        state.cloudMode = true;
+        state.cloudReady = true;
         state.cloudStatus = "Firestore Aktif";
         renderAll();
 
@@ -174,46 +317,64 @@
           if (!docSnap.exists()) return;
           const d = docSnap.data();
           isApplyingRemote = true;
-          if (d.settings) state.settings = { ...DEFAULT_SETTINGS, ...d.settings };
-          if (Array.isArray(d.houses) && d.houses.length > 0) state.houses = d.houses;
-          if (Array.isArray(d.transactions) && d.transactions.length > 0) state.transactions = d.transactions;
+          if (d.settings) {
+            state.settings = { ...DEFAULT_SETTINGS, ...d.settings };
+            if (!state.settings.pin) state.settings.pin = DEFAULT_PIN;
+          }
+          if (d.years && typeof d.years === "object") {
+            ["2026", "2027"].forEach(yr => {
+              if (d.years[yr]) {
+                state.years[yr] = {
+                  transactions: Array.isArray(d.years[yr].transactions) && d.years[yr].transactions.length > 0
+                    ? d.years[yr].transactions
+                    : (yr === "2026" ? buildArchive2026Transactions() : buildDefault2027Transactions()),
+                  houses: Array.isArray(d.years[yr].houses) && d.years[yr].houses.length > 0
+                    ? d.years[yr].houses
+                    : createDefaultHouses()
+                };
+              }
+            });
+          }
           saveLocalState();
           isApplyingRemote = false;
-          state.cloudMode = true;
+          state.cloudReady = true;
           state.cloudStatus = "Firestore Aktif";
           renderAll();
         }, (err) => {
-          console.warn("Snapshot error:", err);
-          state.cloudMode = false;
-          state.cloudStatus = err.code === "permission-denied"
-            ? "Rules Belum Aktif (Pakai Lokal)"
-            : "Mode Lokal (Cek Jaringan)";
+          console.warn("Listener Firestore:", err);
+          state.cloudReady = false;
+          state.cloudStatus = "Mode Lokal (Cek Rules)";
           renderBadge();
         });
       } catch (err) {
         console.warn("Init Firestore gagal:", err);
-        state.cloudMode = false;
-        state.cloudStatus = err.code === "permission-denied"
-          ? "Rules Belum Aktif (Pakai Lokal)"
-          : "Mode Lokal (Siap Pakai)";
+        state.cloudReady = false;
+        state.cloudStatus = "Mode Lokal (Siap Pakai)";
         renderBadge();
       }
     }
 
-    function getSummary() {
-      const totalMasuk = state.transactions.reduce((acc, t) => acc + Number(t.masuk || 0), 0);
-      const totalKeluar = state.transactions.reduce((acc, t) => acc + Number(t.keluar || 0), 0);
-      const saldoKas = totalMasuk - totalKeluar;
-      const lunasCount = state.houses.filter(h => h.status === "Lunas").length;
-      const iuranMasuk = lunasCount * Number(state.settings.tarifWarga || 75000);
-      const hakBersihEst = Math.max(
-        0,
-        Number(state.settings.tarifWarga || 75000) -
-        Number(state.settings.setoranRT || 45000) -
-        Number(state.settings.jimpitan || 110000) -
-        Number(state.settings.komite || 15000)
-      );
-      return { totalMasuk, totalKeluar, saldoKas, lunasCount, iuranMasuk, hakBersihEst };
+    function getSortedTransactionsWithBalance() {
+      const yd = getCurrentYearData();
+      const sorted = [...yd.transactions].sort((a, b) => {
+        if ((a.date || "") !== (b.date || "")) return (a.date || "").localeCompare(b.date || "");
+        return String(a.id || "").localeCompare(String(b.id || ""));
+      });
+      let bal = 0;
+      return sorted.map((t, i) => {
+        const inc = Number(t.income) || 0;
+        const exp = Number(t.expense) || 0;
+        bal += inc - exp;
+        const monthCode = t.date && t.date.split("-")[1] ? t.date.split("-")[1] : "01";
+        return {
+          ...t,
+          no: i + 1,
+          monthCode,
+          income: inc,
+          expense: exp,
+          balance: bal
+        };
+      });
     }
 
     function renderBadge() {
@@ -221,42 +382,63 @@
       if (!badge) return;
       badge.textContent = state.cloudStatus;
       if (state.cloudStatus.includes("Aktif")) {
-        badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40";
+        badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 whitespace-nowrap";
       } else if (state.cloudStatus.includes("Menghubungkan")) {
-        badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/40";
+        badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/40 whitespace-nowrap";
       } else {
-        badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-sky-400/20 text-sky-200 border border-sky-300/40";
+        badge.className = "px-3 py-1 rounded-full text-xs font-semibold bg-sky-400/20 text-sky-200 border border-sky-300/40 whitespace-nowrap";
       }
     }
 
     function renderStats() {
-      const s = getSummary();
-      document.getElementById("saldoKasText").textContent = formatRupiah(s.saldoKas);
-      document.getElementById("saldoAwalSub").textContent = "Saldo awal 2027: " + formatRupiah(state.settings.saldoAwal2027);
-      document.getElementById("iuranMasukText").textContent = formatRupiah(s.iuranMasuk);
-      document.getElementById("lunasSub").textContent = `${s.lunasCount} Lunas dari ${state.houses.length} KK Aktif`;
-      document.getElementById("totalKeluarText").textContent = formatRupiah(s.totalKeluar);
-      document.getElementById("hakBersihText").textContent = formatRupiah(s.hakBersihEst);
+      const yd = getCurrentYearData();
+      const txs = getSortedTransactionsWithBalance();
+      const s = state.settings;
+
+      const saldoAwal = txs.filter(t => t.category === "Saldo Awal").reduce((a, b) => a + b.income, 0);
+      const pemasukanBerjalan = txs.filter(t => t.category !== "Saldo Awal").reduce((a, b) => a + b.income, 0);
+      const totalKeluar = txs.reduce((a, b) => a + b.expense, 0);
+      const saldoAkhir = txs.length > 0 ? txs[txs.length - 1].balance : 0;
+
+      const lunasCount = yd.houses.filter(h => h.status === "Lunas").length;
+      const kosongCount = yd.houses.filter(h => h.status === "Kosong").length;
+      const aktifCount = Math.max(0, yd.houses.length - kosongCount);
+      const hakBersihEst = (lunasCount * s.tarifWarga) - ((aktifCount * s.tarifRT) + s.jimpitan + s.komite);
+
+      document.getElementById("saldoAwalVal").textContent = formatRupiah(saldoAwal);
+      document.getElementById("saldoAwalSub").textContent = state.activeYear === "2026" ? "Kas awal tahun 2025" : "Pindahan saldo akhir 2026";
+
+      document.getElementById("pemasukanVal").textContent = formatRupiah(pemasukanBerjalan);
+      document.getElementById("pemasukanSub").textContent = `Iuran warga & pemasukan ${state.activeYear}`;
+
+      document.getElementById("pengeluaranVal").textContent = formatRupiah(totalKeluar);
+      document.getElementById("pengeluaranSub").textContent = `RT, Jimpitan, Komite & Kegiatan ${state.activeYear}`;
+
+      document.getElementById("saldoAkhirVal").textContent = formatRupiah(saldoAkhir);
+      document.getElementById("saldoAkhirSub").textContent = `${lunasCount} Lunas dari ${aktifCount} KK Aktif`;
+
+      document.getElementById("hakBersihVal").textContent = (hakBersihEst >= 0 ? "" : "-") + formatRupiah(Math.abs(hakBersihEst));
     }
 
     function renderChart() {
       const ctx = document.getElementById("cashChart");
       if (!ctx) return;
-      const masukPerBulan = MONTHS.map(m =>
-        state.transactions.filter(t => t.bulan === m).reduce((a, b) => a + Number(b.masuk || 0), 0)
+      const txs = getSortedTransactionsWithBalance();
+      const masukBulan = MONTHS.map(m =>
+        txs.filter(t => t.monthCode === m.code && t.category !== "Saldo Awal").reduce((a, b) => a + b.income, 0)
       );
-      const keluarPerBulan = MONTHS.map(m =>
-        state.transactions.filter(t => t.bulan === m).reduce((a, b) => a + Number(b.keluar || 0), 0)
+      const keluarBulan = MONTHS.map(m =>
+        txs.filter(t => t.monthCode === m.code).reduce((a, b) => a + b.expense, 0)
       );
 
       if (cashChart) cashChart.destroy();
       cashChart = new Chart(ctx, {
         type: "bar",
         data: {
-          labels: MONTHS.map(m => m.slice(0, 3)),
+          labels: MONTHS.map(m => m.short),
           datasets: [
-            { label: "Kas Masuk", data: masukPerBulan, backgroundColor: "#10b981", borderRadius: 4 },
-            { label: "Kas Keluar", data: keluarPerBulan, backgroundColor: "#ef4444", borderRadius: 4 }
+            { label: "Pemasukan", data: masukBulan, backgroundColor: "#10b981", borderRadius: 4 },
+            { label: "Pengeluaran", data: keluarBulan, backgroundColor: "#ef4444", borderRadius: 4 }
           ]
         },
         options: {
@@ -269,22 +451,28 @@
     }
 
     function renderHouses() {
+      const yd = getCurrentYearData();
       const container = document.getElementById("housesList");
       if (!container) return;
-      container.innerHTML = state.houses.map((h, idx) => {
+      container.innerHTML = yd.houses.map((h, idx) => {
         const isLunas = h.status === "Lunas";
+        const isKosong = h.status === "Kosong";
+        const badgeClass = isLunas
+          ? "bg-emerald-600 text-white"
+          : isKosong
+            ? "bg-slate-200 text-slate-700"
+            : "bg-amber-100 text-amber-800";
+
         return `
           <div class="flex items-center justify-between p-3 rounded-xl border ${isLunas ? "bg-emerald-50 border-emerald-200" : "bg-white border-slate-200"}">
             <div>
-              <div class="font-bold text-slate-800">${h.unit}</div>
+              <div class="font-bold text-slate-800 text-sm">${h.unit}</div>
               <div class="text-xs text-slate-500">${h.warga}</div>
             </div>
             <div class="flex items-center gap-2">
-              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${isLunas ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-800"}">
-                ${h.status}
-              </span>
+              <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${badgeClass}">${h.status}</span>
               ${state.isBendahara ? `
-                <button onclick="toggleHouseStatus(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white active:scale-95">
+                <button onclick="cycleHouseStatus(${idx})" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white active:scale-95">
                   Ubah
                 </button>` : ""}
             </div>
@@ -293,43 +481,83 @@
       }).join("");
     }
 
-    function renderTransactions() {
-      const container = document.getElementById("txList");
-      if (!container) return;
+    function renderBukuKas() {
+      const txs = getSortedTransactionsWithBalance();
+      const tbody = document.getElementById("bukukasBody");
+      if (!tbody) return;
       const q = (state.searchQuery || "").toLowerCase();
-      const filtered = state.transactions.filter(t => {
-        const matchKat = state.filterKategori === "Semua" || t.kategori === state.filterKategori;
-        const matchSearch = !q || (t.uraian || "").toLowerCase().includes(q) || (t.kategori || "").toLowerCase().includes(q);
-        return matchKat && matchSearch;
+
+      const filtered = txs.filter(t => {
+        if (state.filterBulan !== "ALL" && t.monthCode !== state.filterBulan) return false;
+        if (state.filterKategori !== "ALL" && t.category !== state.filterKategori) return false;
+        if (q && !String(t.desc || "").toLowerCase().includes(q) && !String(t.category || "").toLowerCase().includes(q)) return false;
+        return true;
       });
 
-      container.innerHTML = filtered.length ? filtered.map(t => `
-        <div class="p-3 rounded-xl border border-slate-200 bg-white flex flex-col gap-1">
-          <div class="flex justify-between items-start gap-2">
-            <div>
-              <div class="font-semibold text-slate-800 text-sm">${t.uraian}</div>
-              <div class="text-xs text-slate-500">${t.tanggal || "-"} • ${t.bulan || "-"} • <span class="font-medium text-slate-700">${t.kategori}</span></div>
-            </div>
-            <div class="text-right text-sm font-bold whitespace-nowrap">
-              ${Number(t.masuk) > 0 ? `<div class="text-emerald-600">+${formatRupiah(t.masuk)}</div>` : ""}
-              ${Number(t.keluar) > 0 ? `<div class="text-rose-600">-${formatRupiah(t.keluar)}</div>` : ""}
-            </div>
-          </div>
-        </div>
-      `).join("") : `<div class="text-center text-sm text-slate-500 py-6">Belum ada transaksi sesuai filter.</div>`;
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="${state.isBendahara ? 8 : 7}" class="py-8 text-center text-slate-400 text-xs">
+              Belum ada transaksi sesuai filter pada tahun ${state.activeYear}.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(t => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-2.5 text-center text-slate-500">${t.no}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap text-slate-700">${formatTanggalID(t.date)}</td>
+          <td class="py-2.5 px-2.5 font-medium text-slate-800">${t.desc}</td>
+          <td class="py-2.5 px-2.5 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700">${t.category}</span>
+          </td>
+          <td class="py-2.5 px-2.5 text-right whitespace-nowrap font-semibold text-emerald-600">
+            ${t.income > 0 ? formatRupiah(t.income) : "-"}
+          </td>
+          <td class="py-2.5 px-2.5 text-right whitespace-nowrap font-semibold text-rose-600">
+            ${t.expense > 0 ? formatRupiah(t.expense) : "-"}
+          </td>
+          <td class="py-2.5 px-2.5 text-right whitespace-nowrap font-bold text-slate-900">
+            ${formatRupiah(t.balance)}
+          </td>
+          ${state.isBendahara ? `
+            <td class="py-2.5 px-2 text-center">
+              ${t.category === "Saldo Awal" ? `<span class="text-[11px] text-slate-400">-</span>` : `
+                <button onclick="deleteTransaction('${t.id}')" class="px-2 py-1 rounded text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100">
+                  Hapus
+                </button>`}
+            </td>` : ""}
+        </tr>
+      `).join("");
     }
 
     function renderAll() {
+      document.getElementById("yearSelect").value = state.activeYear;
+      document.getElementById("titleYear").textContent = `KAS BLOK A15 • TAHUN ${state.activeYear}`;
+      document.getElementById("thAksi").classList.toggle("hidden", !state.isBendahara);
+      document.getElementById("bendaharaPanel").classList.toggle("hidden", !state.isBendahara);
+      document.getElementById("bendaharaBtn").textContent = state.isBendahara ? "Keluar Mode Bendahara" : "Mode Bendahara";
+      document.title = `Kas & Bendahara Blok A15 - Tahun ${state.activeYear}`;
+
       renderBadge();
       renderStats();
       renderHouses();
-      renderTransactions();
-      document.getElementById("bendaharaPanel").classList.toggle("hidden", !state.isBendahara);
-      document.getElementById("bendaharaBtn").textContent = state.isBendahara ? "Keluar Mode Bendahara" : "Mode Bendahara";
+      renderBukuKas();
       if (state.activeTab === "ringkasan") {
-        setTimeout(renderChart, 50);
+        setTimeout(renderChart, 40);
       }
     }
+
+    window.changeActiveYear = function(yr) {
+      if (!["2026", "2027"].includes(yr)) return;
+      state.activeYear = yr;
+      state.filterBulan = "ALL";
+      const selBulan = document.getElementById("filterBulan");
+      if (selBulan) selBulan.value = "ALL";
+      renderAll();
+    };
 
     window.switchTab = function(tab) {
       state.activeTab = tab;
@@ -348,7 +576,7 @@
           : "flex-1 py-2.5 px-3 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100";
       });
 
-      if (tab === "ringkasan") setTimeout(renderChart, 50);
+      if (tab === "ringkasan") setTimeout(renderChart, 40);
     };
 
     window.handleBendaharaToggle = function() {
@@ -357,58 +585,130 @@
         renderAll();
         return;
       }
-      const pin = prompt("Masukkan PIN Bendahara (2027):");
-      if (pin === state.settings.pin) {
+      document.getElementById("pinInput").value = "";
+      document.getElementById("pinError").classList.add("hidden");
+      document.getElementById("forgotPinBox").classList.add("hidden");
+      document.getElementById("pinModal").classList.remove("hidden");
+      setTimeout(() => document.getElementById("pinInput").focus(), 60);
+    };
+
+    window.closePinModal = function() {
+      document.getElementById("pinModal").classList.add("hidden");
+    };
+
+    window.submitPinLogin = function(e) {
+      e.preventDefault();
+      const entered = document.getElementById("pinInput").value.trim();
+      const expected = String(state.settings.pin || DEFAULT_PIN);
+      if (entered === expected) {
         state.isBendahara = true;
+        closePinModal();
         renderAll();
-      } else if (pin !== null) {
-        alert("PIN salah.");
+      } else {
+        document.getElementById("pinError").classList.remove("hidden");
       }
     };
 
-    window.toggleHouseStatus = function(idx) {
+    window.toggleForgotPinHelper = function() {
+      document.getElementById("forgotPinBox").classList.toggle("hidden");
+    };
+
+    window.resetPinToDefault = function() {
+      state.settings.pin = DEFAULT_PIN;
+      saveLocalState();
+      pushToFirestore();
+      state.isBendahara = true;
+      closePinModal();
+      renderAll();
+      alert("PIN Bendahara telah dipulihkan ke pengaturan awal dan akses Bendahara telah dibuka.");
+    };
+
+    window.updateBendaharaPin = function(e) {
+      e.preventDefault();
       if (!state.isBendahara) return;
-      const cur = state.houses[idx].status;
-      state.houses[idx].status = cur === "Lunas" ? "Belum Bayar" : "Lunas";
+      const newPinEl = document.getElementById("newPinInput");
+      const confirmPinEl = document.getElementById("confirmPinInput");
+      const newPin = newPinEl.value.trim();
+      const confirmPin = confirmPinEl.value.trim();
+
+      if (newPin.length < 4) {
+        alert("PIN minimal 4 karakter.");
+        return;
+      }
+      if (newPin !== confirmPin) {
+        alert("Konfirmasi PIN baru tidak cocok.");
+        return;
+      }
+
+      state.settings.pin = newPin;
+      newPinEl.value = "";
+      confirmPinEl.value = "";
+      persistAll();
+      alert("PIN Bendahara berhasil diperbarui.");
+    };
+
+    window.cycleHouseStatus = function(idx) {
+      if (!state.isBendahara) return;
+      const yd = getCurrentYearData();
+      const order = ["Belum Bayar", "Lunas", "Kosong"];
+      const cur = yd.houses[idx].status || "Belum Bayar";
+      yd.houses[idx].status = order[(order.indexOf(cur) + 1) % order.length];
       persistAll();
     };
 
     window.addTransactionForm = function(e) {
       e.preventDefault();
       if (!state.isBendahara) return;
-      const uraian = document.getElementById("txUraian").value.trim();
-      const kategori = document.getElementById("txKategori").value;
-      const bulan = document.getElementById("txBulan").value;
+      const yd = getCurrentYearData();
+      const date = document.getElementById("txDate").value || `${state.activeYear}-01-01`;
+      const desc = document.getElementById("txDesc").value.trim();
+      const category = document.getElementById("txCategory").value;
       const jenis = document.getElementById("txJenis").value;
-      const nominal = Number(document.getElementById("txNominal").value || 0);
-      if (!uraian || nominal <= 0) return;
+      const amount = Number(document.getElementById("txAmount").value || 0);
+      if (!desc || amount <= 0) return;
 
-      state.transactions.unshift({
+      yd.transactions.push({
         id: "tx-" + Date.now(),
-        tanggal: new Date().toISOString().slice(0, 10),
-        bulan,
-        uraian,
-        kategori,
-        masuk: jenis === "masuk" ? nominal : 0,
-        keluar: jenis === "keluar" ? nominal : 0
+        date,
+        desc,
+        category,
+        income: jenis === "masuk" ? amount : 0,
+        expense: jenis === "keluar" ? amount : 0
       });
 
-      document.getElementById("txUraian").value = "";
-      document.getElementById("txNominal").value = "";
+      document.getElementById("txDesc").value = "";
+      document.getElementById("txAmount").value = "";
+      persistAll();
+    };
+
+    window.deleteTransaction = function(txId) {
+      if (!state.isBendahara) return;
+      const yd = getCurrentYearData();
+      yd.transactions = yd.transactions.filter(t => t.id !== txId);
       persistAll();
     };
 
     window.exportCSV = function() {
-      const rows = [["Tanggal", "Bulan", "Kategori", "Uraian", "Masuk", "Keluar"]];
-      state.transactions.forEach(t => {
-        rows.push([t.tanggal, t.bulan, t.kategori, `"${(t.uraian || "").replace(/"/g, '""')}"`, t.masuk || 0, t.keluar || 0]);
+      const txs = getSortedTransactionsWithBalance();
+      const rows = [["No", "Tanggal", "Bulan", "Uraian", "Kategori", "Pemasukan", "Pengeluaran", "Saldo Berjalan"]];
+      txs.forEach(t => {
+        rows.push([
+          t.no,
+          formatTanggalID(t.date),
+          getMonthName(t.monthCode),
+          `"${String(t.desc || "").replace(/"/g, '""')}"`,
+          `"${String(t.category || "").replace(/"/g, '""')}"`,
+          t.income,
+          t.expense,
+          t.balance
+        ]);
       });
-      const csv = rows.map(r => r.join(",")).join("\n");
+      const csv = "\uFEFF" + rows.map(r => r.join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "kas-blok-a15-2027.csv";
+      a.download = `Kas_Blok_A15_${state.activeYear}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     };
@@ -418,24 +718,32 @@
     };
 
     window.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("txDate").value = "2027-01-15";
       loadLocalState();
       renderAll();
       initCloudConnection();
     });
   </script>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen pb-10">
+<body class="bg-slate-100 text-slate-800 min-h-screen pb-12">
   <header class="bg-slate-900 text-white px-4 py-5 shadow">
-    <div class="max-w-3xl mx-auto flex flex-col gap-3">
-      <div class="flex items-start justify-between gap-2">
+    <div class="max-w-4xl mx-auto flex flex-col gap-3">
+      <div class="flex items-start justify-between gap-2 flex-wrap">
         <div>
-          <h1 class="text-lg font-bold tracking-tight">KAS BLOK A15 • TAHUN 2027</h1>
-          <p class="text-xs text-slate-300">Portal Transparansi &amp; Pencatatan Bendahara Blok A15</p>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 id="titleYear" class="text-lg font-bold tracking-tight">KAS BLOK A15 • TAHUN 2027</h1>
+            <select id="yearSelect" onchange="changeActiveYear(this.value)" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold outline-none cursor-pointer">
+              <option value="2027">2027</option>
+              <option value="2026">2026 (Arsip)</option>
+            </select>
+          </div>
+          <p class="text-xs text-slate-300 mt-0.5">Portal Transparansi &amp; Pencatatan Bendahara Blok A15</p>
         </div>
-        <button id="cloudBadge" onclick="retryCloud()" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/40 whitespace-nowrap">
+        <button id="cloudBadge" onclick="retryCloud()" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-300/40">
           Menghubungkan...
         </button>
       </div>
+
       <div class="flex flex-wrap gap-2">
         <button onclick="exportCSV()" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white">
           Export CSV / Excel
@@ -447,56 +755,70 @@
     </div>
   </header>
 
-  <main class="max-w-3xl mx-auto px-4 mt-4 space-y-4">
-    <section class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+  <main class="max-w-4xl mx-auto px-4 mt-4 space-y-4">
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-        <div class="text-[11px] font-semibold uppercase text-slate-500">Saldo Kas Saat Ini</div>
-        <div id="saldoKasText" class="text-2xl font-extrabold text-slate-900 mt-1">Rp 3.270.500</div>
-        <div id="saldoAwalSub" class="text-xs text-slate-400 mt-0.5">Saldo awal 2027: Rp 3.270.500</div>
+        <div class="text-[11px] font-semibold uppercase text-slate-500">Saldo Awal</div>
+        <div id="saldoAwalVal" class="text-xl font-extrabold text-slate-900 mt-1">Rp 3.270.500</div>
+        <div id="saldoAwalSub" class="text-xs text-slate-400 mt-0.5">Pindahan saldo akhir 2026</div>
       </div>
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-        <div class="text-[11px] font-semibold uppercase text-slate-500">Iuran Warga Masuk</div>
-        <div id="iuranMasukText" class="text-2xl font-extrabold text-emerald-600 mt-1">Rp 0</div>
-        <div id="lunasSub" class="text-xs text-slate-400 mt-0.5">0 Lunas dari 15 KK Aktif</div>
+        <div class="text-[11px] font-semibold uppercase text-slate-500">Total Pemasukan</div>
+        <div id="pemasukanVal" class="text-xl font-extrabold text-emerald-600 mt-1">Rp 0</div>
+        <div id="pemasukanSub" class="text-xs text-slate-400 mt-0.5">Iuran warga &amp; pemasukan</div>
       </div>
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
         <div class="text-[11px] font-semibold uppercase text-slate-500">Total Pengeluaran</div>
-        <div id="totalKeluarText" class="text-2xl font-extrabold text-rose-600 mt-1">Rp 0</div>
-        <div class="text-xs text-slate-400 mt-0.5">RT, Jimpitan, Komite &amp; Kegiatan</div>
+        <div id="pengeluaranVal" class="text-xl font-extrabold text-rose-600 mt-1">Rp 0</div>
+        <div id="pengeluaranSub" class="text-xs text-slate-400 mt-0.5">RT, Jimpitan, Komite &amp; Kegiatan</div>
       </div>
       <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-        <div class="text-[11px] font-semibold uppercase text-slate-500">Est. Hak Bersih / Bulan</div>
-        <div id="hakBersihText" class="text-2xl font-extrabold text-blue-600 mt-1">Rp 0</div>
-        <div class="text-xs text-slate-400 mt-0.5">Setelah RT, Jimpitan &amp; Komite</div>
+        <div class="text-[11px] font-semibold uppercase text-slate-500">Saldo Akhir Kas</div>
+        <div id="saldoAkhirVal" class="text-xl font-extrabold text-blue-700 mt-1">Rp 3.270.500</div>
+        <div id="saldoAkhirSub" class="text-xs text-slate-400 mt-0.5">0 Lunas dari 15 KK Aktif</div>
       </div>
     </section>
 
-    <section id="bendaharaPanel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-2xl space-y-3">
-      <div class="text-sm font-bold text-blue-900">Panel Input Bendahara</div>
-      <form onsubmit="addTransactionForm(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <input id="txUraian" type="text" required placeholder="Uraian transaksi (mis. Iuran / Kerja bakti)" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm" />
-        <input id="txNominal" type="number" required min="1" placeholder="Nominal (Rp)" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm" />
-        <select id="txJenis" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm">
-          <option value="masuk">Kas Masuk</option>
-          <option value="keluar">Kas Keluar</option>
-        </select>
-        <select id="txKategori" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm">
-          <option value="Iuran Warga">Iuran Warga</option>
-          <option value="Setoran RT">Setoran RT</option>
-          <option value="Jimpitan">Jimpitan</option>
-          <option value="Komite">Komite</option>
-          <option value="Kegiatan">Kegiatan</option>
-          <option value="Lainnya">Lainnya</option>
-        </select>
-        <select id="txBulan" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm sm:col-span-2">
-          <option>Januari</option><option>Februari</option><option>Maret</option><option>April</option>
-          <option>Mei</option><option>Juni</option><option>Juli</option><option>Agustus</option>
-          <option>September</option><option>Oktober</option><option>November</option><option>Desember</option>
-        </select>
-        <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold">
-          Simpan Transaksi
-        </button>
-      </form>
+    <div class="bg-white px-4 py-3 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-between text-xs">
+      <span class="text-slate-600 font-medium">Estimasi Hak Bersih Bulanan (15 KK)</span>
+      <span id="hakBersihVal" class="font-extrabold text-emerald-700 text-sm">Rp 0</span>
+    </div>
+
+    <section id="bendaharaPanel" class="hidden bg-blue-50 border border-blue-200 p-4 rounded-2xl space-y-4">
+      <div class="space-y-3">
+        <div class="text-sm font-bold text-blue-900">Panel Input Bendahara</div>
+        <form onsubmit="addTransactionForm(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <input id="txDate" type="date" required class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm" />
+          <input id="txAmount" type="number" required min="1" placeholder="Nominal (Rp)" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm" />
+          <select id="txJenis" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm">
+            <option value="masuk">Kas Masuk</option>
+            <option value="keluar">Kas Keluar</option>
+          </select>
+          <select id="txCategory" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm">
+            <option value="Iuran Warga">Iuran Warga</option>
+            <option value="Setoran RT">Setoran RT</option>
+            <option value="Jimpitan">Jimpitan</option>
+            <option value="Komite">Komite</option>
+            <option value="Kegiatan & Konsumsi">Kegiatan &amp; Konsumsi</option>
+            <option value="Operasional & Lainnya">Operasional &amp; Lainnya</option>
+          </select>
+          <input id="txDesc" type="text" required placeholder="Uraian transaksi..." class="sm:col-span-2 px-3 py-2 rounded-xl border border-blue-200 bg-white text-sm" />
+          <button type="submit" class="sm:col-span-2 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-sm font-bold">
+            Simpan Transaksi
+          </button>
+        </form>
+      </div>
+
+      <div class="pt-3 border-t border-blue-200/80 space-y-2">
+        <div class="text-xs font-bold text-blue-900">Ganti PIN Bendahara</div>
+        <form onsubmit="updateBendaharaPin(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="newPinInput" type="password" inputmode="numeric" required placeholder="PIN baru (min. 4)" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs" />
+          <input id="confirmPinInput" type="password" inputmode="numeric" required placeholder="Ulangi PIN baru" class="px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs" />
+          <button type="submit" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">
+            Simpan PIN Baru
+          </button>
+        </form>
+      </div>
     </section>
 
     <nav class="bg-white p-1.5 rounded-2xl shadow-sm border border-slate-200 flex gap-1">
@@ -512,8 +834,8 @@
     </nav>
 
     <section id="tabRingkasan" class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-      <h2 class="text-sm font-bold text-slate-800 mb-3">Grafik Kas Masuk &amp; Keluar 2027</h2>
-      <div class="h-60">
+      <h2 class="text-sm font-bold text-slate-800 mb-3">Grafik Pemasukan &amp; Pengeluaran Bulanan</h2>
+      <div class="h-64">
         <canvas id="cashChart"></canvas>
       </div>
     </section>
@@ -524,21 +846,85 @@
     </section>
 
     <section id="tabBuku" class="hidden bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
-      <div class="flex flex-col sm:flex-row gap-2">
-        <input type="text" oninput="state.searchQuery = this.value; renderTransactions();" placeholder="Cari uraian..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />
-        <select onchange="state.filterKategori = this.value; renderTransactions();" class="px-3 py-2 rounded-xl border border-slate-200 text-sm">
-          <option value="Semua">Semua Kategori</option>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <input type="text" oninput="state.searchQuery = this.value; renderBukuKas();" placeholder="Cari uraian..." class="px-3 py-2 rounded-xl border border-slate-200 text-sm" />
+        <select id="filterBulan" onchange="state.filterBulan = this.value; renderBukuKas();" class="px-3 py-2 rounded-xl border border-slate-200 text-sm">
+          <option value="ALL">Semua Bulan</option>
+          <option value="01">Januari</option><option value="02">Februari</option><option value="03">Maret</option>
+          <option value="04">April</option><option value="05">Mei</option><option value="06">Juni</option>
+          <option value="07">Juli</option><option value="08">Agustus</option><option value="09">September</option>
+          <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+        </select>
+        <select onchange="state.filterKategori = this.value; renderBukuKas();" class="px-3 py-2 rounded-xl border border-slate-200 text-sm">
+          <option value="ALL">Semua Kategori</option>
           <option value="Saldo Awal">Saldo Awal</option>
           <option value="Iuran Warga">Iuran Warga</option>
           <option value="Setoran RT">Setoran RT</option>
           <option value="Jimpitan">Jimpitan</option>
           <option value="Komite">Komite</option>
-          <option value="Kegiatan">Kegiatan</option>
-          <option value="Lainnya">Lainnya</option>
+          <option value="Kegiatan & Konsumsi">Kegiatan &amp; Konsumsi</option>
+          <option value="Operasional & Lainnya">Operasional &amp; Lainnya</option>
         </select>
       </div>
-      <div id="txList" class="space-y-2"></div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-900 text-white">
+              <th class="py-2.5 px-2.5 text-center">No</th>
+              <th class="py-2.5 px-2.5">Tanggal</th>
+              <th class="py-2.5 px-2.5">Uraian</th>
+              <th class="py-2.5 px-2.5">Kategori</th>
+              <th class="py-2.5 px-2.5 text-right">Masuk</th>
+              <th class="py-2.5 px-2.5 text-right">Keluar</th>
+              <th class="py-2.5 px-2.5 text-right">Saldo</th>
+              <th id="thAksi" class="hidden py-2.5 px-2 text-center">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="bukukasBody" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
     </section>
   </main>
+
+  <div id="pinModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-900">Akses Bendahara</h3>
+        <button type="button" onclick="closePinModal()" class="text-slate-400 hover:text-slate-600 text-sm font-bold">✕</button>
+      </div>
+
+      <form onsubmit="submitPinLogin(event)" class="space-y-3">
+        <div>
+          <label for="pinInput" class="block text-xs font-semibold text-slate-700 mb-1">Masukkan PIN</label>
+          <input id="pinInput" type="password" inputmode="numeric" required placeholder="••••" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-blue-600" />
+          <p id="pinError" class="hidden text-xs text-rose-600 font-medium mt-1">PIN tidak sesuai. Silakan coba lagi.</p>
+        </div>
+
+        <div class="flex items-center justify-between pt-1">
+          <button type="button" onclick="toggleForgotPinHelper()" class="text-xs font-semibold text-blue-700 hover:underline">
+            Lupa PIN?
+          </button>
+          <div class="flex gap-2">
+            <button type="button" onclick="closePinModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold">
+              Batal
+            </button>
+            <button type="submit" class="px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold">
+              Masuk
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <div id="forgotPinBox" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-2">
+        <p class="leading-relaxed">
+          Jika Anda lupa PIN yang tersimpan, Anda dapat memulihkan PIN ke pengaturan awal dan langsung membuka akses Bendahara.
+        </p>
+        <button type="button" onclick="resetPinToDefault()" class="px-3 py-1.5 rounded-lg bg-amber-700 hover:bg-amber-800 text-white text-xs font-bold">
+          Pulihkan PIN &amp; Buka Akses
+        </button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
